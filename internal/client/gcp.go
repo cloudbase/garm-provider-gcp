@@ -144,6 +144,10 @@ func (g *GcpCli) CreateInstance(ctx context.Context, spec *spec.RunnerSpec) (*co
 		return nil, fmt.Errorf("invalid nil runner spec")
 	}
 
+	if err := spec.ValidateScheduling(); err != nil {
+		return nil, fmt.Errorf("invalid scheduling options: %w", err)
+	}
+
 	udata, err := spec.ComposeUserData()
 	if err != nil {
 		return nil, fmt.Errorf("failed to compose user data: %w", err)
@@ -213,6 +217,9 @@ func (g *GcpCli) CreateInstance(ctx context.Context, spec *spec.RunnerSpec) (*co
 			Value: proto.String("googet -noconfirm=true install google-compute-engine-ssh"),
 		})
 	}
+	// Last, on the Scheduling that the instance has by now: the run limit
+	// joins whatever else set a scheduling option above, and replaces nothing.
+	applyRunLimit(inst, spec)
 	if spec.RegionalPlacement != nil {
 		return g.createRegionalInstance(ctx, spec, inst)
 	}
@@ -233,6 +240,24 @@ func (g *GcpCli) CreateInstance(ctx context.Context, spec *spec.RunnerSpec) (*co
 	}
 
 	return inst, nil
+}
+
+// applyRunLimit puts the run limit of the spec into the instance's Scheduling.
+// It keeps every other option that is set there. Without a run limit it
+// changes nothing.
+func applyRunLimit(inst *computepb.Instance, spec *spec.RunnerSpec) {
+	if spec.MaxRunDurationSeconds <= 0 {
+		return
+	}
+	action := spec.InstanceTerminationAction
+	if action == "" {
+		action = "DELETE"
+	}
+	if inst.Scheduling == nil {
+		inst.Scheduling = &computepb.Scheduling{}
+	}
+	inst.Scheduling.MaxRunDuration = &computepb.Duration{Seconds: proto.Int64(spec.MaxRunDurationSeconds)}
+	inst.Scheduling.InstanceTerminationAction = proto.String(action)
 }
 
 func (g *GcpCli) GetInstance(ctx context.Context, instanceName string) (*computepb.Instance, error) {
