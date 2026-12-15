@@ -206,6 +206,15 @@ To this end, this provider supports the following extra specs schema:
                     }
                 }
             }
+        },
+        "max_run_duration": {
+            "type": "string",
+            "description": "The longest the VM may run as a Go duration such as 90m or 3h. The range is from 30s to 2880h (120 days) inclusive. Compute Engine ends the VM at the limit."
+        },
+        "instance_termination_action": {
+            "type": "string",
+            "enum": ["DELETE", "STOP"],
+            "description": "What Compute Engine does at the run limit. Default is DELETE. Requires max_run_duration."
         }
     },
     "additionalProperties": false
@@ -237,6 +246,8 @@ An example of extra specs json would look like this:
 **NOTE**: The `ssh_keys` add the option to [connect to an instance via SSH](https://cloud.google.com/compute/docs/instances/ssh) (either Linux or Windows). After you added the key as `username:ssh_public_key`, you can use the `private_key` to connect to the Linux/Windows instance via `ssh -i private_rsa username@instance_ip`. For **Windows** instances, the provider installs on the instance `google-compute-engine-ssh` and `enables ssh` if a `ssh_key` is added to extra-specs.
 
 **NOTE**: The `regional_placement` extra spec lets Compute Engine pick one of the allowed zones for each runner, using a [regional bulk insert](https://cloud.google.com/compute/docs/instances/multiple/create-in-bulk). It requires `enable_regional_placement = true` in the provider config and cannot be combined with `display_device` or `source_snapshot`. Runners created this way get a `zone/instance-name` provider ID, so the provider can manage them in whichever zone they landed in.
+
+**NOTE**: The `max_run_duration` extra spec sets the instance's [`maxRunDuration`](https://cloud.google.com/compute/docs/instances/limit-vm-runtime), so Compute Engine ends the VM at that limit even if GARM can no longer reach it. The value is a Go duration, for example `"90m"` or `"3h"`, a whole number of seconds from 30 seconds to 120 days (`"2880h"`) inclusive. `instance_termination_action` is `"DELETE"` (the default) or `"STOP"`, and it requires `max_run_duration`. A spec that does not meet these rules is refused before any request is sent to Compute Engine.
 
 To set it on an existing pool, simply run:
 
